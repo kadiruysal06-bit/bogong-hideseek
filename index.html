@@ -83,6 +83,10 @@ button{touch-action:manipulation;}
 #homeBtn{left:14px;} #repeatBtn{right:14px;background:var(--pink);}
 
 .menu-cards{display:flex;gap:18px;flex-wrap:wrap;justify-content:center;margin-top:24px;}
+/* Menü kaydırılabilir: kartlar ekrana sığmazsa parmakla aşağı kayar */
+#scene-menu{justify-content:flex-start;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;}
+#scene-menu .menu-inner{margin:auto 0;padding:8px 0 28px;display:flex;flex-direction:column;align-items:center;width:100%;}
+#scene-menu .card{touch-action:pan-y;}
 .card{
   width:170px;height:190px;border-radius:28px;border:none;cursor:pointer;
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;
@@ -101,7 +105,12 @@ h1.title{font-size:clamp(2rem,7vw,3.2rem);font-weight:700;text-shadow:0 3px 0 #f
 .subtitle{font-size:1.2rem;opacity:.85;margin-top:6px;}
 
 /* Stars progress */
-.stars{position:absolute;top:22px;left:50%;transform:translateX(-50%);font-size:1.9rem;letter-spacing:4px;z-index:15;filter:drop-shadow(0 2px 0 rgba(0,0,0,.12));}
+.stars{position:absolute;top:22px;left:50%;transform:translateX(-50%);font-size:1.9rem;letter-spacing:4px;z-index:15;filter:drop-shadow(0 2px 0 rgba(0,0,0,.12));white-space:nowrap;pointer-events:none;}
+/* Dar ekran (telefon): yıldızlar ev/ses düğmelerinin altına iner ve küçülür */
+@media (max-width:720px){
+  .stars{top:86px;font-size:min(1.6rem,calc((100vw - 28px) / 11.5));letter-spacing:1px;}
+  #scene-letters,#scene-hide{padding-top:120px;}
+}
 
 /* ---------- Hide & Seek ---------- */
 .hide-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6vmin;margin-top:8px;}
@@ -298,6 +307,7 @@ h1.title{font-size:clamp(2rem,7vw,3.2rem);font-weight:700;text-shadow:0 3px 0 #f
 
 <!-- MENU -->
 <div class="scene" id="scene-menu">
+ <div class="menu-inner">
   <h1 class="title">Hangi oyunu oynayalım?</h1>
   <div class="menu-cards">
     <button class="card c-hide" data-game="hide"><span class="emo">🙈🐱</span>Saklambaç</button>
@@ -311,6 +321,7 @@ h1.title{font-size:clamp(2rem,7vw,3.2rem);font-weight:700;text-shadow:0 3px 0 #f
     <button class="card c-run" data-game="run"><span class="emo">🏃🐱</span>Pamuk Koşusu</button>
     <button class="card c-room" data-game="room"><span class="emo">🪞👗</span>Pamuk’un Odası</button>
   </div>
+ </div>
 </div>
 
 <!-- HIDE & SEEK -->
@@ -3691,7 +3702,7 @@ rwrap.addEventListener('touchmove',e=>{
   const t=e.changedTouches[0];
   const dx=t.clientX-tS.x,dy=t.clientY-tS.y;
   if(Math.abs(dy)>36&&Math.abs(dy)>Math.abs(dx)){
-    if(dy<0){want.jump=true;setTimeout(()=>want.jump=false,180);}
+    if(dy<0){want.jumpPulse=performance.now();}
     else{want.duck=true;setTimeout(()=>want.duck=false,650);}
     tS={x:t.clientX,y:t.clientY};
   }else if(Math.abs(dx)>34){
@@ -3709,7 +3720,7 @@ rwrap.addEventListener('click',()=>{
 });
 window.addEventListener('keydown',e=>{
   if(!active)return;
-  if(e.key==='ArrowUp'||e.key===' ')want.jump=true;
+  if((e.key==='ArrowUp'||e.key===' ')&&!e.repeat)want.jumpPulse=performance.now();
   if(e.key==='ArrowDown')want.duck=true;
   if(e.key==='ArrowLeft')want.dx=-1;
   if(e.key==='ArrowRight')want.dx=1;
@@ -4292,7 +4303,12 @@ window.addEventListener('orientationchange',()=>setTimeout(()=>{ if($('#scene-ra
 document.addEventListener('gesturestart',e=>e.preventDefault());
 document.addEventListener('gesturechange',e=>e.preventDefault());
 // Sayfa kaydırma / lastik bant efekti kapalı
-document.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
+document.addEventListener('touchmove',e=>{
+  /* menü gibi kaydırılabilir alanlarda parmakla kaydırmaya izin ver */
+  const sc=e.target&&e.target.closest&&e.target.closest('#scene-menu');
+  if(sc&&sc.scrollHeight>sc.clientHeight+1)return;
+  e.preventDefault();
+},{passive:false});
 // (Çift dokunuş yakınlaştırması touch-action:manipulation ile zaten kapalı —
 //  hızlı ard arda dokunmaları engellememek için ekstra bir engel koymuyoruz)
 // iOS'ta speechSynthesis'in uykuya dalmasını engelle
