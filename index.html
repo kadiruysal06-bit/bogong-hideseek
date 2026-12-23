@@ -273,8 +273,8 @@ h1.title{font-size:clamp(2rem,7vw,3.2rem);font-weight:700;text-shadow:0 3px 0 #f
 .gbtn.sens{right:248px;width:auto;padding:0 16px;border-radius:32px;font-size:1.15rem;font-weight:700;}
 @media (max-width:640px){
   .gbtn{width:52px;height:52px;font-size:1.35rem;top:10px;}
-  .gbtn.mute{right:76px;} .gbtn.cal{right:136px;}
-  .gbtn.sens{right:196px;font-size:.95rem;padding:0 10px;}
+  .gbtn.mute{right:86px;} .gbtn.cal{right:144px;}
+  .gbtn.sens{right:202px;font-size:.95rem;padding:0 10px;}
   .mcam{width:110px;height:82px;}
 }
 #scene-lava{padding:0;}
@@ -3227,6 +3227,7 @@ function process(s,ts){
 function calStep(x,sh,hip,sw,L){
   if(!cal.a||cal.n===0)cal.a={x,sh,hip:hip==null?0:hip,hipN:0,sw,L};
   const a=cal.a,r=.15;
+  if(cal.quiet&&cal.n>4&&Math.abs(sh-a.sh)/Math.max(.05,a.L)>.1){cal.n=0;cal.a=null;return;}
   /* kıpırdarsa baştan say */
   if(cal.n>4&&Math.abs(x-a.x)/Math.max(.05,a.L)>.35){cal.n=0;cal.a=null;return;}
   a.x+=(x-a.x)*r;a.sh+=(sh-a.sh)*r;a.sw+=(sw-a.sw)*r;a.L+=(L-a.L)*r;
@@ -3285,8 +3286,22 @@ async function loadPose(){
       baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',delegate:'GPU'},
       runningMode:'VIDEO',numPoses:1});
   })();
-  try{poseLm=await poseLoading;if(ctrl==='motion'){ctrl='pose';resetFilters();}return true;}
+  try{poseLm=await poseLoading;if(ctrl==='motion'){ctrl='pose';resetFilters();switchToPose();}return true;}
   catch(e){poseLoading=null;if(ctrl==='motion')camNote='Basit hareket modu (çevrimdışı)';return false;}
+}
+
+/* Vücut takibi oyun başladıktan sonra yüklenirse eski referans geçersizdir
+   (basit modun ölçüsü farklı): duruşu sessizce yeniden öğren, yoksa hayalet zıplama olur */
+function switchToPose(){
+  if(!ref.ok&&!cal.on)return;
+  cal={on:true,n:0,a:null,quiet:true};ref.ok=false;
+  TH={...DEF_TH};thLearned=0;input.rise=0;input.vUp=0;input.duck=false;input.lane=0;input.side=0;input.dx=0;input.jumpUsed=true;
+  if(jt)jt={t:0,gt:0,pr:0,pv:0,got:false,flash:0};
+}
+/* vücut takibi hazır olana kadar bekle (en az 1,2 sn, en çok ms) */
+function whenPose(ms){
+  const wait=t=>new Promise(r=>setTimeout(r,t));
+  return Promise.all([wait(1200),Promise.race([poseLm?Promise.resolve():Promise.resolve(poseLoading).catch(()=>{}),wait(ms)])]);
 }
 
 /* ---- dokunma / fare / klavye yedeği ---- */
@@ -3407,7 +3422,7 @@ return{
   recentDuck(ms){return input.duck||now()-input.lastDuckAt<ms;},
   /* yakında zıplama beklenirken eşiği biraz düşür (kararsızlıkta çocuğun lehine) */
   prime(on){primed=!!on;},
-  bindTouch,
+  bindTouch,whenPose,
   drawPreview(){
     if(ctrl==='touch'||ctrl==='none'||!stream){prev.style.display='none';return;}
     prev.style.display='block';
@@ -4201,7 +4216,7 @@ return{
     const ok=await M.start();
     if(!active)return;
     if(ok){
-      setTimeout(()=>{if(active&&mode==='cam'){M.beginCalib();mode='calib';say('Şimdi kıpırdamadan, dik dur. Seni tanıyorum!');}},1200);
+      M.whenPose(12000).then(()=>{if(active&&mode==='cam'){M.beginCalib();mode='calib';say('Şimdi kıpırdamadan, dik dur. Seni tanıyorum!');}});
     }else{
       mode='calib';
       say('Kamerayı açamadım. Parmağınla da oynayabilirsin: yukarı kaydırınca zıplar, aşağı kaydırınca eğilir.');
@@ -4910,7 +4925,7 @@ return{
     say('Yer lav oyunu! Ada, ekrandan iki adım geri git ve tüm vücudun kameraya girsin.');
     const ok=await M.start();
     if(!active)return;
-    if(ok)setTimeout(()=>{if(active&&mode==='cam'){M.beginCalib();mode='calib';say('Şimdi kıpırdamadan, dik dur. Seni tanıyorum!');}},1200);
+    if(ok)M.whenPose(12000).then(()=>{if(active&&mode==='cam'){M.beginCalib();mode='calib';say('Şimdi kıpırdamadan, dik dur. Seni tanıyorum!');}});
     else{mode='calib';say('Kamerayı açamadım. Parmağınla oynayabilirsin: sağa sola kaydırınca taş seçersin, dokununca zıplarsın.');}
   },
   exit(){
