@@ -19,6 +19,10 @@ En yeni güncelleme en üstte. Yayındaki sürüm her zaman `index.html` dosyas�
 - Harf Avı'nda yıldızların telefonda düğmelerin altında kalması.
 - Kameralı oyunlarda telefonda müzik ve ses düğmelerinin üst üste binmesi.
 
+### Düzeltme (öğleden sonra)
+- Yer Lav: sağa sola küçük ve alçak sıçramalar algılanmıyordu. Artık yana kayma ve hafif yükselme yetiyor; taşın yönüne sıçramak yeterli, odada tam yerinde durmak gerekmiyor.
+- Zıplama algılanınca kamera penceresinin çerçevesi sarı yanıyor.
+
 ### Denenecek
 - Gerçek kamerada çocukla deneme (iPad ve TV yansıtma).
 - 75 saniyelik Yer Lav turu 5 yaş için yorucu mu?

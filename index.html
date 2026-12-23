@@ -3148,8 +3148,8 @@ function OneEuro(minCut,beta){
     reset(){x=null;dx=0;}
   };
 }
-const F={x:OneEuro(1.1,1.6),sh:OneEuro(1.5,3),hip:OneEuro(1.5,3),L:OneEuro(.7,.5),sw:OneEuro(.7,.5)};
-const resetFilters=()=>{for(const k in F)F[k].reset();lastY=null;};
+const F={x:OneEuro(1.3,6),sh:OneEuro(1.5,3),hip:OneEuro(1.5,3),L:OneEuro(.7,.5),sw:OneEuro(.7,.5)};
+const resetFilters=()=>{for(const k in F)F[k].reset();lastY=null;xh=[];input.hopDir=0;input.hopAt=-9e9;input.sideUsed=true;};
 
 /* ---- referans duruş + kişiye özel eşikler ---- */
 let ref={ok:false,x:.5,sh:.35,hip:.6,hipOk:false,L:.25,sw:.18,ratio:1.35};
@@ -3158,7 +3158,9 @@ const DEF_TH={rise:.11,vel:1.3,duck:.24};
 let TH={...DEF_TH},thLearned=0,jt=null;
 
 const input={lane:0,side:0,dx:0,jumpPulse:0,jumpUsed:true,duck:false,duckScore:0,
-             hands:false,rise:0,vUp:0,walking:false,lastJumpAt:-9e9,lastDuckAt:-9e9};
+             hands:false,rise:0,vUp:0,walking:false,lastJumpAt:-9e9,lastDuckAt:-9e9,
+             hopDir:0,hopAt:-9e9,sideUsed:true};
+let walkSince=0,xh=[];   /* son yarım saniyenin yatay konumu (yana sıçrama için) */
 let armed=true,refrT=-9e9,primed=false,touchLane=0,touchDuckUntil=0,handsT=0,lastY=null,lastT=0,handsRaw=false;
 
 function k(){return (sens==='easy'?.7:1)*(primed?.8:1);}
@@ -3178,7 +3180,10 @@ function process(s,ts){
   const swR=sw/ref.sw;
   const dSh=(ref.sh-sh)/RL;
   const dHip=(hipOk&&ref.hipOk)?(ref.hip-hip)/RL:null;
-  input.walking=Math.abs(swR-1)>.15;
+  /* öne-arkaya yürüyünce hem omuz genişliği hem gövde boyu değişir;
+     yana sıçrarken gövde döner, yalnız genişlik daralır → bu yürüme değildir */
+  if(Math.abs(swR-1)>.15&&(!hipOk||Math.abs(L/RL-1)>.09)){if(!walkSince)walkSince=ts;}else walkSince=0;
+  input.walking=!!walkSince&&ts-walkSince>450;   /* anlık daralma sayılmaz, süren değişim yürümedir */
   let rise=dSh;
   if(dHip!==null){
     rise=(dSh+dHip)/2;
@@ -3200,7 +3205,18 @@ function process(s,ts){
   if(input.duck)input.lastDuckAt=ts;
 
   /* zıplama: yeterince yükseldi ya da hızla fırladı (küçük sıçrama da sayılır) */
-  const fire=!input.duck&&!input.walking&&(rise>thR||(input.vUp>thV&&rise>thR*.3));
+  const wk=input.walking?1.5:1;
+  const fire=!input.duck&&(rise>thR*wk||(!input.walking&&input.vUp>thV&&rise>thR*.3));
+  /* yana sıçrama: kısa sürede yana kayma + azıcık yükselme yeter */
+  xh.push([ts,x,rise]);while(xh.length&&ts-xh[0][0]>420)xh.shift();
+  {
+    let lo=xh[0],hi=xh[0],up=0;for(const h of xh){if(h[1]<lo[1])lo=h;if(h[1]>hi[1])hi=h;if(h[2]>up)up=h[2];}
+    const mv=(hi[1]-lo[1])/Math.max(.05,RL),need=sens==='easy'?.24:.32;
+    if(mv>need&&up>thR*.3&&!input.duck){
+      const dir=hi[0]>lo[0]?1:-1;
+      if(dir!==input.hopDir||ts-input.hopAt>700){input.sideUsed=false;input.hopDir=dir;input.hopAt=ts;}
+    }
+  }
   if(armed&&fire&&ts-refrT>250)pulse(ts);
   if(!armed&&((rise<thR*.45&&input.vUp<thV*.35&&ts-refrT>200)||ts-refrT>1300))armed=true;
 
@@ -3213,7 +3229,7 @@ function process(s,ts){
   }
 
   /* şerit: giriş ve çıkış eşiği farklı → iki şerit arasında gidip gelmez */
-  const d=(x-ref.x)/Math.max(.05,L);
+  const d=(x-ref.x)/Math.max(.05,hipOk?L:RL);
   const en=sens==='easy'?.40:.55,ex=en*.55;
   input.side=d/en;input.dx=clamp(d/(en*1.5),-1,1);
   if(ctrl!=='touch'){
@@ -3416,7 +3432,13 @@ return{
     if(!input.jumpUsed&&now()-input.jumpPulse<win){input.jumpUsed=true;return true;}
     return false;
   },
-  clearJump(){input.jumpUsed=true;},
+  clearJump(){input.jumpUsed=true;input.sideUsed=true;},
+  /* son sıçramanın yönü: -1 sol, 1 sağ, 0 yok */
+  hopDir(win=650){return ctrl!=='touch'&&now()-input.hopAt<win?input.hopDir:0;},
+  consumeSide(win=500){
+    if(!input.sideUsed&&now()-input.hopAt<win){input.sideUsed=true;input.jumpUsed=true;return true;}
+    return false;
+  },
   jumpNow(){pulse(now());},
   recentJump(ms){return now()-input.lastJumpAt<ms;},
   recentDuck(ms){return input.duck||now()-input.lastDuckAt<ms;},
@@ -3427,7 +3449,7 @@ return{
     if(ctrl==='touch'||ctrl==='none'||!stream){prev.style.display='none';return;}
     prev.style.display='block';
     try{pcx.drawImage(vid,0,0,prev.width,prev.height);}catch(e){}
-    prev.style.borderColor=seen?'#7FE8C3':'#FF8FB1';
+    prev.style.borderColor=!seen?'#FF8FB1':((now()-Math.max(input.lastJumpAt,input.hopAt)<450)?'#FFD75E':'#7FE8C3');
     if(seen&&ctrl==='pose'&&dots){
       pcx.fillStyle='#FF8FB1';
       for(const d of dots){pcx.beginPath();pcx.arc(d[0]*prev.width,d[1]*prev.height,6,0,7);pcx.fill();}
@@ -4380,6 +4402,14 @@ function accepts(t){
   if(t.wide)return true;
   if(IN.lane===t.lane)return true;
   if(M.ctrl==='touch')return false;
+  /* yön yeterli: taş sağdaysa sağa, soldaysa sola sıçramak kabul edilir
+     (çocuğun odada tam nerede durduğu önemli değil) */
+  const from=fly?fly.from:(cur&&!cur.wide?cur.lane:null),hd=M.hopDir();
+  if(from!==null){
+    const need=Math.sign(t.lane-from);
+    if(need!==0&&hd===need)return true;
+    if(need===0&&hd===0)return true;      /* aynı yoldaki taş: düz zıpla */
+  }else if(t.lane!==0&&hd===t.lane)return true;
   const tol=(M.sens==='easy'?.55:.7)*(slowHops>0?.85:1);
   if(t.lane===0)return Math.abs(IN.side)<1+(1-tol)*.9;
   return IN.side*t.lane>tol;
@@ -4389,7 +4419,7 @@ function startJump(){
   const t=queue[0];
   /* dinlenme taşına yakın kenarından iner */
   const dz=Math.max(60,t.z-(t.kind==='rest'?t.d-60:0));
-  fly={t:0,T:.62*Math.min(1.45,Math.max(1,dz/HOPZ)),dz,done:0,acc:accepts(t),x0:pam.x,got:false};
+  fly={t:0,T:.62*Math.min(1.45,Math.max(1,dz/HOPZ)),dz,done:0,acc:accepts(t),x0:pam.x,got:false,from:cur&&!cur.wide?cur.lane:null};
   phase='fly';phT=0;pam.squash=-.3;
   snd.hop();fx.dust(RW/2+pam.x,BASE_Y-pam.y,5,1);
   M.prime(false);
@@ -4540,14 +4570,16 @@ function updatePlay(dt){
     if(phase==='ready'&&!remindDone&&phT>5){remindDone=true;say(S.remind);}
     if(phase==='ready'&&cur.kind!=='sink'&&phT>11){helpOver();return;}
     /* zıplama: hedef menzildeyse */
-    if(t.z<HOPZ*1.75&&M.consumeJump(500)){startJump();return;}
+    if(t.z<HOPZ*1.75&&M.consumeJump(500)){IN.sideUsed=true;startJump();return;}
+    /* alçak ama doğru yöne yapılan yana sıçrama da zıplamadır */
+    if(t.z<HOPZ*1.75&&!t.wide&&M.hopDir()!==0&&accepts(t)&&M.consumeSide(500)){startJump();return;}
   }else if(phase==='fly'){
     const f=fly;f.t+=dt;
     const u=Math.min(1,f.t/f.T),e=u<.5?2*u*u:1-Math.pow(-2*u+2,2)/2;
     const want=f.dz*e,dz=want-f.done;f.done=want;
     shiftWorld(dz,true);
     pam.y=ARC*4*u*(1-u)*(f.dz>HOPZ?1.1:1);
-    if(!f.acc&&u<.85)f.acc=accepts(t);
+    if(!f.acc&&u<.95)f.acc=accepts(t);
     const tx=f.acc?(t.wide?laneX(IN.lane):stoneX(t)):laneX(IN.lane);
     pam.x+=(tx-pam.x)*Math.min(1,dt*(f.acc?11:7));
     pam.lean+=(((tx-pam.x)/LANE)-pam.lean)*Math.min(1,dt*8);
