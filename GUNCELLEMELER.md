@@ -23,11 +23,19 @@ En yeni güncelleme en üstte. Yayındaki sürüm her zaman `index.html` dosyas�
 - 11 eski oyun açılıyor, konsol hatası yok; diğer oyunların kayıtlarına dokunulmuyor.
 - iPad yatay/dikey, telefon dikey/yatay ekran görüntüleri.
 
+### Yayın öncesi düzeltmeler
+- Doğru cevap artık hep ortadaki sayı değil; en küçük, ortanca ya da en büyük olabiliyor.
+- Son 4 soruda sorulan işlem tekrar gelmiyor.
+- Sayarken sayı sesleri yarıda kesilmiyor.
+- Ebeveyn ekranından seçilen seviye bir tur sonra kendiliğinden değişmiyor.
+- Bir süre dokunulmazsa ne yapılacağı sesle hatırlatılıyor.
+- Telefon yerleşimi düzeltildi; çubuklu gösterim soruyu örtmüyor.
+
 ### Denenecek
 - Gerçek iPad Safari'de Türkçe sesle sayma (hızlı dokunuşta ses birleştirme gerçek cihazda denenmedi).
 - Ada ile bir tur: 5 soru yaklaşık 3 dakika tutuyor mu?
 
-Önceki sürüm: main b152539
+Önceki sürüm: `index6.html`
 
 ## 23 Aralık 2026
 

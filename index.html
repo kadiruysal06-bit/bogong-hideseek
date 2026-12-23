@@ -358,7 +358,6 @@ h1.title{font-size:clamp(2rem,7vw,3.2rem);font-weight:700;text-shadow:0 3px 0 #f
 .sb-show:disabled{opacity:.4;}
 .sb-demo{display:none;background:rgba(255,255,255,.92);border-radius:24px;padding:10px 14px;box-shadow:0 6px 0 rgba(91,63,168,.15);max-width:96%;}
 .sb-demo.on{display:flex;flex-direction:column;align-items:center;gap:6px;}
-.sb-demo.float{position:absolute;left:50%;top:4px;transform:translateX(-50%);z-index:6;}
 .sb-drow{display:flex;align-items:flex-end;gap:5px;flex-wrap:wrap;justify-content:center;}
 .sb-drow .sb-stick{height:clamp(54px,10vmin,80px);}
 .sb-drow .sb-stick:nth-child(5n){margin-right:10px;}
@@ -386,6 +385,7 @@ h1.title{font-size:clamp(2rem,7vw,3.2rem);font-weight:700;text-shadow:0 3px 0 #f
 .sb-stick.thin{width:clamp(6px,1.1vmin,9px);box-shadow:none;}
 .sb-stick.in,.sb-bundle.in,.sb-obj.in{animation:sbpopin .4s backwards;}
 .sb-stick.hl,.sb-bundle.hl{transform:translateY(-10px);filter:drop-shadow(0 0 6px #FFD75E) drop-shadow(0 0 3px #FFB13D);}
+.sb-basket .hl{z-index:4;}
 .sb-stick.squeeze{transform:scaleX(.5);transition:transform .4s;}
 .sb-bundle{position:relative;display:flex;gap:1px;padding:0 3px;flex:none;transition:transform .2s;}
 .sb-ribbon{position:absolute;left:-4px;right:-4px;top:52%;height:12px;background:#FF5A7A;border-radius:6px;box-shadow:0 2px 0 rgba(0,0,0,.15);}
@@ -465,14 +465,32 @@ h1.title{font-size:clamp(2rem,7vw,3.2rem);font-weight:700;text-shadow:0 3px 0 #f
   .sb-kit{transform:scale(.6);margin:0 -16px 0 -20px;}
   .sb-basket{min-width:min(86vw,360px);}
 }
+/* telefon dikey: 10 nesne bir sıraya sığsın, çubuklar 10'arlı dizilsin, işlem balonlara binmesin */
+@media (orientation:portrait) and (max-width:620px){
+  .sb-obj,.sb-objs.many .sb-obj{width:calc((94vw - 50px)/10);height:calc((94vw - 50px)/10);}
+  .sb-orow{gap:3px;} .sb-ogap{width:8px;}
+  .sb-drow{max-width:212px;}
+  .sb-sticks .sb-arrow{font-size:1.8rem;line-height:1;}
+  #sbStage{gap:6px;}
+}
+@media (orientation:portrait) and (max-width:620px) and (max-height:760px){
+  #sbWrap:not(.hub) #sbGardenBox{height:72px;}
+  .sb-bin{min-height:98px;padding:14px 12px 8px;}
+  .sb-pile{min-height:78px;}
+  .sb-sticks .sb-stick{height:66px;}
+  #sbAnswers{min-height:112px;}
+}
 /* kısa yatay ekran (telefon yatay): cevaplar sağda dikey */
 @media (orientation:landscape) and (max-height:520px){
   #sbTop{height:66px;}
   #sbGardenBox{height:56px;}
   #sbWrap.hub #sbGardenBox{height:90px;}
   .sb-view[data-v="play"]{flex-direction:row;padding:0 8px;}
-  #sbAnswers{flex-direction:column;gap:6px;min-height:0;min-width:110px;}
-  .sb-ans{width:86px;height:80px;font-size:2.4rem;}
+  #sbAnswers{flex-direction:column;gap:8px;min-height:0;min-width:110px;padding-top:18px;}
+  .sb-ans{width:78px;height:66px;font-size:2.2rem;animation:sbpopin .4s;}
+  .sb-ans.glow{animation:sbglow 1s infinite;}
+  .sb-expr{font-size:2.4rem;}
+  .sb-demo{padding:6px 12px;}
   .sb-ans::after{display:none;}
   .sb-row{height:64px;}
   .sb-abacus{padding:4px 8px;gap:2px;border-width:8px;}
@@ -5719,10 +5737,12 @@ function sbMakeQ(level,support,r){
   }
   return {level,op,a,b,ans,choices:sbChoices(ans,r),support:!!support};
 }
-/* doğru cevap + bir eksik + bir fazla (cevap en az 1 olduğundan hepsi ≥0 ve farklı) */
+/* üç ardışık sayı; doğru cevap eşit olasılıkla en küçük, ortanca ya da en büyüktür
+   (hep ortanca olursa çocuk saymadan ortadakini seçmeyi öğrenir) */
 function sbChoices(ans,r){
   r=r||Math.random;
-  const c=[ans,ans-1,ans+1];
+  const k=ans>=2?Math.floor(r()*3):Math.floor(r()*2);
+  const c=[ans-k,ans-k+1,ans-k+2];
   for(let i=c.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[c[i],c[j]]=[c[j],c[i]];}
   return c;
 }
@@ -5762,10 +5782,30 @@ let S=load();
 function store(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
 
 /* ---------- durum ---------- */
+let recentQ=[];
 let active=false,gen=0,view='hub',round=null,q=null,lock=true,wrongStreak=0,supportLeft=0;
 let abacuses=[],timers=[],freeAb=null;
 function later(ms,fn){const g=gen;const t=setTimeout(()=>{if(g===gen&&active)fn();},ms);timers.push(t);return t;}
 function wait(ms){const g=gen;return new Promise(r=>setTimeout(()=>r(g===gen&&active),ms));}
+/* sayarken: en az ms bekle, sayı sesi bitmediyse biraz daha bekle ("on yedi" yarıda kesilmesin) */
+async function beat(ms){
+  const t0=performance.now();
+  if(!await wait(ms))return false;
+  while(('speechSynthesis' in window)&&(speechSynthesis.speaking||cPend!==null)&&performance.now()-t0<ms+1000)if(!await wait(50))return false;
+  return true;
+}
+/* bir süre dokunulmazsa ne yapılacağını nazikçe tekrar söyle (çocuk okuyamıyor) */
+let lastTouch=0,idleT=null;
+wrap.addEventListener('pointerdown',()=>{lastTouch=performance.now();},true);
+function idle(text){
+  if(idleT)clearInterval(idleT);
+  const g=gen;lastTouch=performance.now()+4000;
+  const id=idleT=setInterval(()=>{
+    const t=(g===gen&&active)?text():null;
+    if(!t){clearInterval(id);if(idleT===id)idleT=null;return;}
+    if(performance.now()-lastTouch>9000&&!speechSynthesis.speaking){lastTouch=performance.now();speakQ(t);}
+  },500);
+}
 function alive(g){return g===gen&&active;}
 
 /* ---------- ses ----------
@@ -5838,7 +5878,13 @@ function nextQ(){
   gen++;clearStage();lock=true;
   renderBuds();
   const sup=supportLeft>0;if(sup)supportLeft--;
-  q=sbMakeQ(S.level,sup);
+  let alt=null;
+  for(let i=0;i<40;i++){   /* son 4 soruda sorulanı tekrar sorma */
+    const c=sbMakeQ(S.level,sup),k=c.a+c.op+c.b;
+    if(!recentQ.includes(k)){alt=c;break;}
+    if(!alt||k!==recentQ[recentQ.length-1])alt=c;
+  }
+  q=alt;recentQ.push(q.a+q.op+q.b);while(recentQ.length>4)recentQ.shift();
   q.kind=sup?'stick':round.kinds[round.i];
   q.tries=0;q.firstWrong=false;q.helped=false;
   ({stick:runStick,abacus:runAbacus,story:runStory,number:runNumber})[q.kind]();
@@ -5867,7 +5913,7 @@ async function pick(n,btn){
     record();bloom();
     round.i++;renderBuds();
     speakQ(`${capW(q.a)} ${OPW[q.op]} ${W(q.b)}, ${W(q.ans)}! ${PRAISE[Math.floor(Math.random()*PRAISE.length)]}`);
-    if(!await wait(2700))return;
+    if(!await wait(2200)||!await speechDone(3500))return;
     if(round.i>=5)celebrate();else nextQ();
   }else{
     /* "yanlış" denmez, puan düşmez, üzücü ses yok: birlikte sayarız */
@@ -5999,14 +6045,14 @@ async function runStick(){
   /* başlangıç çubukları sayarak sepete girer */
   for(let k=1;k<=q.a;k++){
     st.bl++;render();bin.lastChild.classList.add('in');countSay(total());
-    if(!await wait(q.a>6?420:620))return;
+    if(!await beat(q.a>6?420:620))return;
     if(st.bl===10&&add&&!await bundle())return;
   }
   if(st.bl===10&&!add){/* çıkarmada 10 tam: deste olarak göster, verirken açılır */ if(!await bundle())return;}
   if(!await wait(250))return;
   const done=()=>{
     st.busy=true;arrow.style.visibility='hidden';
-    later(650,()=>{
+    beat(650).then(ok=>{if(!ok)return;
       stage.querySelector('.sb-exprbox').appendChild(exprEl(q.a,q.op,q.b,true));
       showAnswers(add?`Sepette kaç çubuk var? ${capW(q.a)} artı ${W(q.b)} kaç eder?`:`Sepette kaç çubuk kaldı? ${capW(q.a)} eksi ${W(q.b)} kaç eder?`);
     });
@@ -6020,6 +6066,7 @@ async function runStick(){
     });
     arrow.style.visibility='visible';st.busy=false;
     speakQ(`Sepette ${W(q.a)} çubuk var. Pamuk ${W(q.b)} çubuk daha veriyor. Çubukları sepete koy!`);
+    idle(()=>st.pc>0?`${capW(st.pc)} çubuk kaldı. Onları sepete koy!`:null);
   }else{
     mover(basket,pam,()=>!st.busy&&st.given<q.b&&total()>0,()=>{
       if(st.bl===0&&st.bb>0){st.bb--;st.bl+=10;}   /* desteyi aç */
@@ -6028,11 +6075,12 @@ async function runStick(){
     });
     arrow.style.visibility='visible';st.busy=false;
     speakQ(`Sepette ${W(q.a)} çubuk var. Pamuk ${W(q.b)} çubuk istiyor. Pamuk'a ${W(q.b)} çubuk ver!`);
+    idle(()=>st.given<q.b?`Pamuk'a ${W(q.b-st.given)} çubuk ${st.given?'daha ':''}ver!`:null);
   }
 }
 async function countSticks(){
   const items=[...q.bin.children];let c=0;
-  for(const it of items){c+=it.classList.contains('sb-bundle')?10:1;it.classList.add('hl');badge(it,c);countSay(c);if(!await wait(650))return false;}
+  for(const it of items){c+=it.classList.contains('sb-bundle')?10:1;it.classList.add('hl');if(c>9)q.bin.querySelectorAll('.sb-badge').forEach(x=>x.remove());badge(it,c);countSay(c);if(!await beat(650))return false;}
   if(!await wait(600))return false;
   unbadge(q.bin);return true;
 }
@@ -6126,7 +6174,7 @@ async function runAbacus(){
   const E=s=>stage.querySelector(s),hint=E('.sb-hint');
   const ab=makeAbacus(E('.sb-abhost'),{row2:two});q.ab=ab;
   ab.lock(true);
-  for(let k=1;k<=q.a;k++){ab.setTotal(k,true);countSay(k);if(!await wait(q.a>6?420:580))return;}
+  for(let k=1;k<=q.a;k++){ab.setTotal(k,true);countSay(k);if(!await beat(q.a>6?420:580))return;}
   let n=0,lastN=0,overT=0;
   const upd=tot=>{n=add?tot-q.a:q.a-tot;
     if(n>0){E('.eo').textContent=OPS[q.op];E('.eb').textContent=n;}else{E('.eo').textContent='';E('.eb').textContent='';}};
@@ -6135,7 +6183,7 @@ async function runAbacus(){
     upd(tot);
     if(n===q.b){
       ab.lock(true);hint.innerHTML='';
-      later(600,()=>{E('.ee').textContent='=';E('.eq').textContent='?';showAnswers(`${capW(q.a)} ${OPW[q.op]} ${W(q.b)} kaç eder?`);});
+      beat(600).then(ok=>{if(!ok)return;E('.ee').textContent='=';E('.eq').textContent='?';showAnswers(`${capW(q.a)} ${OPW[q.op]} ${W(q.b)} kaç eder?`);});
     }else if(n>q.b&&performance.now()-overT>3500){
       overT=performance.now();
       speakQ(`Biraz fazla oldu. ${capW(q.b)} boncuk yeter. Birini geri ${add?'çekelim':'getirelim'}.`);
@@ -6144,10 +6192,11 @@ async function runAbacus(){
   hint.className='sb-hint '+(add?'r':'l');hint.innerHTML=`<span>${add?'⬅️':'➡️'}</span>`;
   ab.lock(false);
   speakQ(add?`Abaküste ${W(q.a)} boncuk var. ${capW(q.b)} boncuk daha ekle!`:`Abaküste ${W(q.a)} boncuk var. ${capW(q.b)} boncuğu geri çek!`);
+  idle(()=>ab.locked?null:(n>q.b?`${capW(n-q.b)} boncuk fazla. Geri ${add?'çekelim':'getirelim'}.`:`${capW(q.b-Math.max(0,n))} boncuk ${n>0?'daha ':''}${add?'ekle':'geri çek'}!`));
 }
 async function countBeads(){
   const list=q.ab.counted();let c=0;
-  for(const b of list){c++;b.classList.add('hl');countSay(c);if(!await wait(list.length>10?430:620))return false;}
+  for(const b of list){c++;b.classList.add('hl');countSay(c);if(!await beat(list.length>10?430:620))return false;}
   if(!await wait(600))return false;
   list.forEach(b=>b.classList.remove('hl'));return true;
 }
@@ -6212,7 +6261,7 @@ async function runStory(){
 }
 async function countObjs(){
   const list=q.objs.filter(d=>!d.dataset.gone&&!d.classList.contains('wait'));let c=0;
-  for(const d of list){c++;d.classList.add('hl');badge(d,c);countSay(c);if(!await wait(list.length>10?430:620))return false;}
+  for(const d of list){c++;d.classList.add('hl');badge(d,c);countSay(c);if(!await beat(list.length>10?430:620))return false;}
   if(!await wait(600))return false;
   unbadge(stage);return true;
 }
@@ -6236,22 +6285,26 @@ function runNumber(){
 /* aynı işlemi abaküste ya da çubukla canlandırır */
 async function demo(kind){
   let box=stage.querySelector('.sb-demo');
-  if(!box){box=document.createElement('div');box.className='sb-demo float';stage.appendChild(box);}
+  if(!box){   /* abaküs ya da nesnelerin yerine geçer, işlemi örtmez */
+    const old=stage.querySelector('.sb-abhost,.sb-objs');
+    box=document.createElement('div');box.className='sb-demo';
+    if(old){old.style.display='none';old.after(box);}else stage.prepend(box);
+  }
   box.innerHTML='';box.classList.add('on');
   const add=q.op==='+',a=q.a,b=q.b;
   if(kind==='abacus'){
     const ab=makeAbacus(box,{readonly:true,small:true,num:true,rows:(add?a+b:a)>10?2:1});
-    for(let k=1;k<=a;k++){ab.setTotal(k,true);countSay(k);if(!await wait(380))return false;}
+    for(let k=1;k<=a;k++){ab.setTotal(k,true);countSay(k);if(!await beat(380))return false;}
     if(!await wait(450))return false;
-    for(let k=1;k<=b;k++){const t=add?a+k:a-k;ab.setTotal(t,true);countSay(t);if(!await wait(560))return false;}
+    for(let k=1;k<=b;k++){const t=add?a+k:a-k;ab.setTotal(t,true);countSay(t);if(!await beat(560))return false;}
   }else{
     const r=document.createElement('div');r.className='sb-drow';box.appendChild(r);
     const els=[];
     const mk=(i,cls)=>{const s=stickEl(i);s.classList.add('in');if(cls)s.classList.add(cls);r.appendChild(s);els.push(s);};
-    for(let k=1;k<=a;k++){mk(k-1);countSay(k);if(!await wait(380))return false;}
+    for(let k=1;k<=a;k++){mk(k-1);countSay(k);if(!await beat(380))return false;}
     if(!await wait(450))return false;
-    if(add){for(let k=1;k<=b;k++){mk(a+k-1,'new');countSay(a+k);if(!await wait(560))return false;}}
-    else{for(let k=1;k<=b;k++){els[a-k].classList.add('away');countSay(a-k);if(!await wait(560))return false;}}
+    if(add){for(let k=1;k<=b;k++){mk(a+k-1,'new');countSay(a+k);if(!await beat(560))return false;}}
+    else{for(let k=1;k<=b;k++){els[a-k].classList.add('away');countSay(a-k);if(!await beat(560))return false;}}
   }
   return wait(500);
 }
@@ -6426,7 +6479,7 @@ function renderParent(){
     <p class="sb-note" id="sbPMsg">Seviye ve istatistikleri sıfırlamak bahçeyi silmez. Bu bilgiler yalnızca bu cihazda saklanır; hiçbir yere gönderilmez.</p>`;
   document.getElementById('sbPClose').onclick=closeParent;
   pBody.querySelectorAll('#sbPLv .sb-pbtn').forEach(b=>b.onclick=()=>{
-    const l=+b.dataset.l;S.level=l;S.unlocked=Math.max(S.unlocked,l);S.hist[l]=S.hist[l]||[];store();renderParent();});
+    const l=+b.dataset.l;S.level=l;S.unlocked=Math.max(S.unlocked,l);S.hist[l]=[];store();renderParent();});
   const twice=(id,kind,doIt,label)=>{const b=document.getElementById(id);b.onclick=()=>{
     if(confirmKind===kind&&performance.now()-confirmT<5000){confirmKind='';doIt();renderParent();document.getElementById('sbPMsg').textContent=label;return;}
     confirmKind=kind;confirmT=performance.now();b.classList.add('confirm');b.textContent='Emin misiniz? Tekrar basın';};};
@@ -6455,6 +6508,7 @@ return{
     active=false;gen++;
     timers.forEach(clearTimeout);timers=[];
     if(cTimer){clearTimeout(cTimer);cTimer=null;}cPend=null;
+    if(idleT){clearInterval(idleT);idleT=null;}
     if(gRaf)cancelAnimationFrame(gRaf);gRaf=null;
     holdEnd();removeGhost();
     cele.classList.remove('show');parentEl.classList.remove('show');
