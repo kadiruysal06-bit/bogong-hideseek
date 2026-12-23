@@ -2,6 +2,33 @@
 
 En yeni güncelleme en üstte. Yayındaki sürüm her zaman `index.html` dosyasıdır.
 
+## 23 Aralık 2026 (akşam): Pamuk'un Sayı Bahçesi
+
+### Yeni
+- **Pamuk'un Sayı Bahçesi** (12. oyun): toplama ve çıkarma, aynı işlem üç yoldan: elle (çubuk), abaküs, sayı.
+  - **Çubuklar**: çubukları Pamuk'tan sepete sürükle ya da dokun; her çubukta sayı sesli söylenir. 10 çubuk kurdeleyle deste olur. Çıkarmada çubuklar Pamuk'a geri verilir.
+  - **Abaküs**: 2 sıra, sırada 10 boncuk; ilk 5 pembe, son 5 mavi. Boncuk parmakla kayar, yanındakileri iter, "tık" sesi çıkar. Soruda üstte "3 + 2" yazar (toplamı söylememek için), Serbest Abaküs'te o anki sayı büyük yazılır.
+  - **Sayılarla**: 3 + 2 = ? ve 3 cevap balonu (doğru, bir eksik, bir fazla). 👀 "Göster" düğmesi işlemi abaküste ya da çubukla canlandırır.
+  - **Hikâyeler**: balık, kelebek, arı, yıldız, balon, çiçek; nesneler ekranda görünür, gelir ya da gider.
+  - **Bahçe**: her doğru cevapta bir çiçek açar, her 5 soruluk turda bir hayvan gelir (kelebek, arı, uğur böceği, kuş, salyangoz), her oyun gününde ağaç büyür. Kaydedilir.
+  - **6 seviye**, kendiliğinden ilerler: son 10 sorunun 8'i ilk denemede doğruysa sonraki seviye açılır. Üst üste 2 yanlışta sonraki 2 soru küçük sayılarla ve çubuklarla gelir. Sonuç hiçbir zaman eksi değildir.
+  - **Yanlış cevapta** "yanlış" denmez, puan düşmez, üzücü ses çalmaz: "Hadi birlikte sayalım", nesneler tek tek yanıp sayılır. İkinci kez yanlışta çubuklarla gösterilir, doğru balon parlar. Süre, can, geri sayım yok.
+  - **Ebeveyn ekranı**: ⚙️ düğmesine 3 saniye basılı tutun. Seviye, çözülen soru, ilk denemede doğru oranı, zorlandığı işlemler; seviyeyi elle seçme, ilerlemeyi ya da bahçeyi sıfırlama. Veri yalnız cihazda (`ada_sayi_v1`).
+
+### İyileştirme
+- Menü sahnesi dışındaki kaydırılabilir ebeveyn ekranı için dokunmayla kaydırma istisnası eklendi.
+
+### Test
+- Her seviyede (ve küçük sayılı destek modunda) 100 rastgele soru: cevap doğru, sınır içinde, sonuç en az 1, 3 seçenek farklı ve yakın. Hepsi geçti.
+- 11 eski oyun açılıyor, konsol hatası yok; diğer oyunların kayıtlarına dokunulmuyor.
+- iPad yatay/dikey, telefon dikey/yatay ekran görüntüleri.
+
+### Denenecek
+- Gerçek iPad Safari'de Türkçe sesle sayma (hızlı dokunuşta ses birleştirme gerçek cihazda denenmedi).
+- Ada ile bir tur: 5 soru yaklaşık 3 dakika tutuyor mu?
+
+Önceki sürüm: main b152539
+
 ## 23 Aralık 2026
 
 ### Yeni
